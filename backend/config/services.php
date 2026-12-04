@@ -49,5 +49,9 @@ return [
     'resend' => [
         'key' => env('RESEND_KEY'),
     ],
+    'gas' => [
+        'url' => env('GAS_MAIL_URL'),
+        'secret' => env('GAS_MAIL_SECRET'),
+    ],
 
 ];
