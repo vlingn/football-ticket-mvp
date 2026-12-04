@@ -46,4 +46,8 @@ return [
         'bank_code' => env('SEPAY_BANK_CODE', 'MB'),
     ],
 
+    'resend' => [
+        'key' => env('RESEND_KEY'),
+    ],
+
 ];
