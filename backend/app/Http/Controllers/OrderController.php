@@ -84,6 +84,12 @@ class OrderController extends Controller
             return response()->json(['message' => 'Không tìm thấy đơn hàng.'], 404);
         }
 
+        // Lazy auto-expire: đơn pending quá hạn giữ chỗ thì chuyển sang expired ngay khi truy vấn
+        if ($order->status === 'pending' && $order->isExpired()) {
+            $order->status = 'expired';
+            $order->save();
+        }
+
         $payload = $this->format($order);
         unset($payload['customer_name'], $payload['customer_email']);
 
@@ -102,6 +108,8 @@ class OrderController extends Controller
             'customer_email' => $order->customer_email,
             'quantity' => $order->quantity,
             'total_amount' => $order->total_amount,
+            'expires_at' => $order->expiresAt()->toIso8601String(),
+            'remaining_seconds' => $order->status === 'pending' ? $order->remainingSeconds() : 0,
             'match' => [
                 'id' => $match->id,
                 'home_team' => $match->home_team,

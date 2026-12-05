@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { AlertCircle } from 'lucide-react'
 import BookingModal from './components/BookingModal'
 import ChatWidget from './components/ChatWidget'
@@ -8,16 +8,55 @@ import Hero from './components/Hero'
 import MatchCard from './components/MatchCard'
 import MatchSkeleton from './components/MatchSkeleton'
 import { useMatches } from './hooks/useMatches'
-import type { Match } from './types'
+import { api } from './lib/api'
+import { clearActiveOrder, loadActiveOrder } from './lib/activeOrder'
+import type { Match, Order } from './types'
 
 interface Selection {
   match: Match
   tierId: number
+  order?: Order
 }
 
 export default function App() {
   const { matches, loading, refreshing, error, refresh } = useMatches()
   const [selection, setSelection] = useState<Selection | null>(null)
+  const restored = useRef(false)
+
+  // F5: khôi phục đơn đang chờ thanh toán, đồng hồ đếm tiếp theo giờ server
+  useEffect(() => {
+    if (restored.current || loading) return
+    restored.current = true
+    const stored = loadActiveOrder()
+    if (!stored) return
+    const match = matches.find((m) => m.id === stored.match.id)
+    if (!match) {
+      clearActiveOrder()
+      return
+    }
+    api
+      .get<{ data: Pick<Order, 'status' | 'expires_at' | 'remaining_seconds'> }>(
+        `/orders/${stored.order_code}/status`,
+      )
+      .then((res) => {
+        const s = res.data.data
+        if (s.status === 'pending' && s.remaining_seconds > 0) {
+          setSelection({
+            match,
+            tierId: stored.ticket_tier.id,
+            order: { ...stored, ...s },
+          })
+        } else if (s.status === 'paid') {
+          clearActiveOrder()
+          setSelection({ match, tierId: stored.ticket_tier.id, order: { ...stored, ...s } })
+        } else {
+          clearActiveOrder()
+        }
+      })
+      .catch(() => {
+        /* lỗi mạng: giữ nguyên, thử lại ở lần tải sau */
+      })
+  }, [loading, matches])
 
   const handlePaid = useCallback(() => {
     void refresh() // cập nhật số vé còn trống ở nền
@@ -85,6 +124,7 @@ export default function App() {
         <BookingModal
           match={selection.match}
           initialTierId={selection.tierId}
+          initialOrder={selection.order}
           onClose={closeModal}
           onPaid={handlePaid}
         />

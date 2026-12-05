@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Check, Copy } from 'lucide-react'
 import { copyText, formatVND } from '../../lib/format'
 import type { Order } from '../../types'
+import PaymentCountdown from './PaymentCountdown'
 
 function CopyButton({ value, label }: { value: string; label: string }) {
   const [done, setDone] = useState(false)
@@ -31,9 +32,10 @@ function Corner({ pos }: { pos: string }) {
   return <span className={`absolute h-5 w-5 border-obsidian ${pos}`} />
 }
 
-export default function StepPayment({ order }: { order: Order }) {
+export default function StepPayment({ order, onExpire }: { order: Order; onExpire: () => void }) {
   return (
     <div className="space-y-4">
+      <PaymentCountdown remainingSeconds={order.remaining_seconds} onExpire={onExpire} />
       <div className="border border-zinc-900/20 bg-white p-5">
         <div className="relative mx-auto w-fit p-4">
           <Corner pos="left-0 top-0 border-l-4 border-t-4" />

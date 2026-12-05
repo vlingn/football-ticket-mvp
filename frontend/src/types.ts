@@ -25,11 +25,14 @@ export interface OrderMatch {
 
 export interface Order {
   order_code: string
-  status: 'pending' | 'paid' | 'cancelled'
+  status: 'pending' | 'paid' | 'cancelled' | 'expired'
   customer_name: string
   customer_email: string
   quantity: number
   total_amount: number
+  /** Hạn thanh toán (ISO 8601) và số giây còn lại theo giờ server */
+  expires_at: string
+  remaining_seconds: number
   match: OrderMatch
   ticket_tier: { id: number; name: string; price: number }
   qr_url: string

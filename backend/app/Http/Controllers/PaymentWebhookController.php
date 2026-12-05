@@ -59,6 +59,24 @@ class PaymentWebhookController extends Controller
                 return null;
             }
 
+            // Webhook trễ hạn (đơn đã hết hạn/hủy hoặc quá thời gian giữ chỗ): không xác nhận, không trừ vé
+            if ($order->status !== 'pending' || $order->isExpired()) {
+                if ($order->status === 'pending') {
+                    $order->status = 'expired';
+                    $order->save();
+                }
+
+                Log::warning('SePay webhook: thanh toán trễ hạn giữ chỗ, KHÔNG xác nhận đơn - cần đối soát/hoàn tiền thủ công.', [
+                    'order_code' => $orderCode,
+                    'order_status' => $order->status,
+                    'expires_at' => $order->expiresAt()->toIso8601String(),
+                    'transaction_id' => $transactionId,
+                    'transfer_amount' => $amount,
+                ]);
+
+                return null;
+            }
+
             $tier = TicketTier::lockForUpdate()->find($order->ticket_tier_id);
 
             if (! $tier || $tier->available_quantity < $order->quantity) {

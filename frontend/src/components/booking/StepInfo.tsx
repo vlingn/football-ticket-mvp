@@ -9,6 +9,8 @@ import StadiumMap from '../StadiumMap'
 interface Props {
   match: Match
   initialTierId: number
+  defaultName?: string
+  defaultEmail?: string
   createOrder: (p: {
     ticket_tier_id: number
     customer_name: string
@@ -18,11 +20,11 @@ interface Props {
   onCreated: (o: Order) => void
 }
 
-export default function StepInfo({ match, initialTierId, createOrder, onCreated }: Props) {
+export default function StepInfo({ match, initialTierId, defaultName = '', defaultEmail = '', createOrder, onCreated }: Props) {
   const [tierId, setTierId] = useState(initialTierId)
   const [hover, setHover] = useState<string | null>(null)
-  const [name, setName] = useState('')
-  const [email, setEmail] = useState('')
+  const [name, setName] = useState(defaultName)
+  const [email, setEmail] = useState(defaultEmail)
   const [qty, setQty] = useState(1)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)

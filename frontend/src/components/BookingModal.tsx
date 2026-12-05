@@ -1,7 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Check, X } from 'lucide-react'
 import { api, getErrorMessage } from '../lib/api'
+import { clearActiveOrder, saveActiveOrder } from '../lib/activeOrder'
 import type { Match, Order } from '../types'
+import StepExpired from './booking/StepExpired'
 import StepInfo from './booking/StepInfo'
 import StepPayment from './booking/StepPayment'
 import StepTicket from './booking/StepTicket'
@@ -9,20 +11,39 @@ import StepTicket from './booking/StepTicket'
 interface Props {
   match: Match
   initialTierId: number
+  /** Đơn đang chờ thanh toán được khôi phục sau khi F5 */
+  initialOrder?: Order
   onClose: () => void
   onPaid: () => void
 }
 
 const STEPS = ['Chọn vé & Thông tin', 'Quét QR Thanh toán', 'Nhận vé điện tử']
 
-export default function BookingModal({ match, initialTierId, onClose, onPaid }: Props) {
-  const [step, setStep] = useState<1 | 2 | 3>(1)
-  const [order, setOrder] = useState<Order | null>(null)
+export default function BookingModal({ match, initialTierId, initialOrder, onClose, onPaid }: Props) {
+  const [step, setStep] = useState<1 | 2 | 3>(initialOrder ? (initialOrder.status === 'paid' ? 3 : 2) : 1)
+  const [order, setOrder] = useState<Order | null>(initialOrder ?? null)
+  const [expired, setExpired] = useState(false)
   const orderCode = order?.order_code
+
+  const handleExpire = useCallback(() => {
+    setExpired(true)
+    clearActiveOrder()
+  }, [])
+
+  const handleClose = useCallback(() => {
+    clearActiveOrder()
+    onClose()
+  }, [onClose])
+
+  const restart = () => {
+    clearActiveOrder()
+    setExpired(false)
+    setStep(1) // giữ lại order cũ chỉ để điền sẵn họ tên/email
+  }
 
   // Polling trạng thái đơn mỗi 1500ms khi ở Bước 2
   useEffect(() => {
-    if (step !== 2 || !orderCode) return
+    if (step !== 2 || !orderCode || expired) return
     let stopped = false
     let inFlight = false
 
@@ -33,11 +54,17 @@ export default function BookingModal({ match, initialTierId, onClose, onPaid }: 
         const res = await api.get<{ data: { status: Order['status'] } }>(
           `/orders/${orderCode}/status`,
         )
-        if (!stopped && res.data.data.status === 'paid') {
+        const status = res.data.data.status
+        if (!stopped && status === 'paid') {
           stopped = true
           clearInterval(timer)
+          clearActiveOrder()
           setStep(3)
           onPaid()
+        } else if (!stopped && (status === 'expired' || status === 'cancelled')) {
+          stopped = true
+          clearInterval(timer)
+          handleExpire()
         }
       } catch {
         /* lỗi mạng tạm thời: thử lại ở nhịp sau */
@@ -50,19 +77,19 @@ export default function BookingModal({ match, initialTierId, onClose, onPaid }: 
       stopped = true
       clearInterval(timer)
     }
-  }, [step, orderCode, onPaid])
+  }, [step, orderCode, expired, onPaid, handleExpire])
 
   // Khóa cuộn trang nền + đóng bằng phím Esc
   useEffect(() => {
     const prev = document.body.style.overflow
     document.body.style.overflow = 'hidden'
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && handleClose()
     window.addEventListener('keydown', onKey)
     return () => {
       document.body.style.overflow = prev
       window.removeEventListener('keydown', onKey)
     }
-  }, [onClose])
+  }, [handleClose])
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-obsidian/80 p-0 backdrop-blur-sm sm:items-center sm:p-4">
@@ -76,7 +103,7 @@ export default function BookingModal({ match, initialTierId, onClose, onPaid }: 
               </div>
             </div>
             <button
-              onClick={onClose}
+              onClick={handleClose}
               aria-label="Đóng"
               className="p-1.5 text-zinc-400 transition-colors hover:text-lime"
             >
@@ -125,9 +152,13 @@ export default function BookingModal({ match, initialTierId, onClose, onPaid }: 
           {step === 1 && (
             <StepInfo
               match={match}
-              initialTierId={initialTierId}
+              initialTierId={order?.ticket_tier.id ?? initialTierId}
+              defaultName={order?.customer_name}
+              defaultEmail={order?.customer_email}
               onCreated={(o) => {
+                saveActiveOrder(o)
                 setOrder(o)
+                setExpired(false)
                 setStep(2)
               }}
               createOrder={async (payload) => {
@@ -140,10 +171,12 @@ export default function BookingModal({ match, initialTierId, onClose, onPaid }: 
               }}
             />
           )}
-          {step === 2 && order && <StepPayment order={order} />}
-          {step === 3 && order && <StepTicket order={order} onClose={onClose} />}
+          {step === 2 && order && !expired && <StepPayment order={order} onExpire={handleExpire} />}
+          {step === 2 && order && expired && <StepExpired onRestart={restart} />}
+          {step === 3 && order && <StepTicket order={order} onClose={handleClose} />}
         </div>
       </div>
     </div>
   )
 }
+
